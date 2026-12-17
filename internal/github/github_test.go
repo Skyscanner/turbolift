@@ -17,6 +17,8 @@ package github
 
 import (
 	"errors"
+	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -224,4 +226,78 @@ func runUpdatePrDescriptionAndCaptureOutput() (string, error) {
 	sb := strings.Builder{}
 	err := NewRealGitHub().UpdatePRDescription(&sb, "work/org/repo1", "new title", "new body")
 	return sb.String(), err
+}
+
+func TestEnsureProjectReusesExistingProjectWithMatchingTitle(t *testing.T) {
+	fakeExecutor := executor.NewFakeExecutor(func(workingDir string, name string, args ...string) error {
+		return nil
+	}, func(workingDir string, name string, args ...string) (string, error) {
+		return `{"projects":[{"number":3,"title":"other","url":"u3"},{"number":7,"title":"my campaign","url":"u7"}],"totalCount":2}`, nil
+	})
+	execInstance = fakeExecutor
+	wd, _ := os.Getwd()
+
+	project, err := (&RealGitHub{}).EnsureProject(io.Discard, "org", "my campaign")
+	assert.NoError(t, err)
+	assert.Equal(t, &Project{Number: 7, Title: "my campaign", URL: "u7"}, project)
+
+	fakeExecutor.AssertCalledWith(t, [][]string{
+		{wd, "gh", "project", "list", "--owner", "org", "--limit", "1000", "--format", "json"},
+	})
+}
+
+func TestEnsureProjectCreatesProjectWhenNoneMatches(t *testing.T) {
+	fakeExecutor := executor.NewFakeExecutor(func(workingDir string, name string, args ...string) error {
+		return nil
+	}, func(workingDir string, name string, args ...string) (string, error) {
+		if args[1] == "list" {
+			return `{"projects":[{"number":3,"title":"other","url":"u3"}],"totalCount":1}`, nil
+		}
+		return `{"number":9,"title":"my campaign","url":"u9"}`, nil
+	})
+	execInstance = fakeExecutor
+	wd, _ := os.Getwd()
+
+	project, err := (&RealGitHub{}).EnsureProject(io.Discard, "org", "my campaign")
+	assert.NoError(t, err)
+	assert.Equal(t, &Project{Number: 9, Title: "my campaign", URL: "u9"}, project)
+
+	fakeExecutor.AssertCalledWith(t, [][]string{
+		{wd, "gh", "project", "list", "--owner", "org", "--limit", "1000", "--format", "json"},
+		{wd, "gh", "project", "create", "--owner", "org", "--title", "my campaign", "--format", "json"},
+	})
+}
+
+func TestEnsureProjectReturnsErrorOnFailure(t *testing.T) {
+	execInstance = executor.NewAlwaysFailsFakeExecutor()
+
+	_, err := (&RealGitHub{}).EnsureProject(io.Discard, "org", "my campaign")
+	assert.Error(t, err)
+}
+
+func TestEnsureProjectReturnsErrorOnInvalidJson(t *testing.T) {
+	execInstance = executor.NewAlwaysSucceedsFakeExecutor()
+
+	_, err := (&RealGitHub{}).EnsureProject(io.Discard, "org", "my campaign")
+	assert.Error(t, err)
+}
+
+func TestAddPRToProject(t *testing.T) {
+	fakeExecutor := executor.NewAlwaysSucceedsFakeExecutor()
+	execInstance = fakeExecutor
+	wd, _ := os.Getwd()
+
+	err := (&RealGitHub{}).AddPRToProject(io.Discard, "org", 7, "https://github.com/org/repo1/pull/1")
+	assert.NoError(t, err)
+
+	fakeExecutor.AssertCalledWith(t, [][]string{
+		{wd, "gh", "project", "item-add", "7", "--owner", "org", "--url", "https://github.com/org/repo1/pull/1"},
+	})
+}
+
+func TestAddPRToProjectReturnsErrorOnFailure(t *testing.T) {
+	execInstance = executor.NewAlwaysFailsFakeExecutor()
+
+	err := (&RealGitHub{}).AddPRToProject(io.Discard, "org", 7, "url")
+	assert.Error(t, err)
 }
