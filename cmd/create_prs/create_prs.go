@@ -44,6 +44,8 @@ var (
 	repoFile          string
 	prDescriptionFile string
 	sleep             time.Duration
+	projectOwner      string
+	projectTitle      string
 )
 
 func NewCreatePRsCmd() *cobra.Command {
@@ -57,6 +59,8 @@ func NewCreatePRsCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&isDraft, "draft", false, "Creates the Pull Request as Draft PR")
 	cmd.Flags().StringVar(&repoFile, "repos", "repos.txt", "A file containing a list of repositories to clone.")
 	cmd.Flags().StringVar(&prDescriptionFile, "description", "README.md", "A file containing the title and description for the PRs.")
+	cmd.Flags().StringVar(&projectOwner, "project-owner", "", "Organisation or user that owns the GitHub project used to track the PRs. If set, created PRs are added to the project.")
+	cmd.Flags().StringVar(&projectTitle, "project-title", "", "Title of the GitHub project to create or reuse (defaults to the campaign name).")
 
 	return cmd
 }
@@ -80,6 +84,22 @@ func run(c *cobra.Command, _ []string) {
 		if !p.AskConfirm(fmt.Sprintf("It looks like the PR title and/or description may not have been updated in %s. Are you sure you want to proceed?", prDescriptionFile)) {
 			return
 		}
+	}
+
+	var project *github.Project
+	if projectOwner != "" {
+		title := projectTitle
+		if title == "" {
+			title = dir.Name
+		}
+		projectActivity := logger.StartActivity("Finding or creating project %q for %s", title, projectOwner)
+		project, err = gh.EnsureProject(projectActivity.Writer(), projectOwner, title)
+		if err != nil {
+			projectActivity.EndWithFailure(err)
+			return
+		}
+		projectActivity.EndWithSuccess()
+		logger.Successf("Tracking PRs in project %s\n", project.URL)
 	}
 
 	doneCount := 0
@@ -134,6 +154,20 @@ func run(c *cobra.Command, _ []string) {
 		} else {
 			createPrActivity.EndWithSuccess()
 			doneCount++
+		}
+
+		if project != nil && didCreate && err == nil {
+			addActivity := logger.StartActivity("Adding PR in %s to project", repo.FullRepoName)
+			pr, err := gh.GetPR(addActivity.Writer(), repoDirPath, dir.Name)
+			if err == nil {
+				err = gh.AddPRToProject(addActivity.Writer(), projectOwner, project.Number, pr.Url)
+			}
+			if err != nil {
+				addActivity.EndWithFailure(err)
+				errorCount++
+			} else {
+				addActivity.EndWithSuccess()
+			}
 		}
 	}
 
