@@ -221,6 +221,18 @@ turbolift create-prs --repos repoFile1.txt --description prDescriptionFile1.md
 turbolift create-prs --repos repoFile2.txt --description prDescriptionFile2.md
 ```
 
+#### Tracking PRs in a GitHub project
+
+Turbolift can add the PRs to a GitHub project (by default titled after the campaign, and created if it doesn't exist yet). The GitHub CLI needs the `project` scope: `gh auth refresh -s project`.
+
+```console
+# add PRs to the project as they are created
+turbolift create-prs --project-owner my-org
+
+# or add the PRs of an existing campaign afterwards
+turbolift create-project --project-owner my-org --project-title "My campaign"
+```
+
 ### After creating PRs
 
 #### Viewing status

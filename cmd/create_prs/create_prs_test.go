@@ -220,6 +220,49 @@ func TestItCreatesPrsFromAlternativeDescriptionFile(t *testing.T) {
 	})
 }
 
+func TestItAddsCreatedPrsToProject(t *testing.T) {
+	fakeGitHub := github.NewFakeGitHub(func(command github.Command, args []string) (bool, error) {
+		return true, nil
+	}, func(workingDir string) (interface{}, error) {
+		return &github.PrStatus{Url: "https://github.com/" + workingDir + "/pull/1"}, nil
+	})
+	gh = fakeGitHub
+	g = git.NewAlwaysSucceedsFakeGit()
+
+	testsupport.PrepareTempCampaign(true, "org/repo1", "org/repo2")
+
+	cmd := NewCreatePRsCmd()
+	cmd.SetArgs([]string{"--project-owner", "org", "--project-title", "My project"})
+	outBuffer := bytes.NewBufferString("")
+	cmd.SetOut(outBuffer)
+	assert.NoError(t, cmd.Execute())
+
+	assert.Contains(t, outBuffer.String(), "2 OK, 0 skipped")
+	fakeGitHub.AssertCalledWith(t, [][]string{
+		{"ensure_project", "org", "My project"},
+		{"create_pull_request", "work/org/repo1", "PR title"},
+		{"get_pr", "work/org/repo1"},
+		{"add_pr_to_project", "org", "1", "https://github.com/work/org/repo1/pull/1"},
+		{"create_pull_request", "work/org/repo2", "PR title"},
+		{"get_pr", "work/org/repo2"},
+		{"add_pr_to_project", "org", "1", "https://github.com/work/org/repo2/pull/1"},
+	})
+}
+
+func TestItDoesNotTouchProjectsWithoutOwner(t *testing.T) {
+	fakeGitHub := github.NewAlwaysSucceedsFakeGitHub()
+	gh = fakeGitHub
+	g = git.NewAlwaysSucceedsFakeGit()
+
+	testsupport.PrepareTempCampaign(true, "org/repo1")
+
+	_, err := runCommand()
+	assert.NoError(t, err)
+	fakeGitHub.AssertCalledWith(t, [][]string{
+		{"create_pull_request", "work/org/repo1", "PR title"},
+	})
+}
+
 func runCommand() (string, error) {
 	cmd := NewCreatePRsCmd()
 	outBuffer := bytes.NewBufferString("")

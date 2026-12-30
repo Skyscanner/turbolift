@@ -44,9 +44,60 @@ type GitHub interface {
 	GetPR(output io.Writer, workingDir string, branchName string) (*PrStatus, error)
 	GetDefaultBranchName(output io.Writer, workingDir string, fullRepoName string) (string, error)
 	IsPushable(output io.Writer, repo string) (bool, error)
+	EnsureProject(output io.Writer, owner string, title string) (*Project, error)
+	AddPRToProject(output io.Writer, owner string, projectNumber int, prURL string) error
+}
+
+type Project struct {
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	URL    string `json:"url"`
 }
 
 type RealGitHub struct{}
+
+// EnsureProject returns the open project with the given title owned by owner, creating it if it does not exist.
+func (r *RealGitHub) EnsureProject(output io.Writer, owner string, title string) (*Project, error) {
+	currentDir, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+
+	s, err := execInstance.ExecuteAndCapture(output, currentDir, "gh", "project", "list", "--owner", owner, "--limit", "1000", "--format", "json")
+	if err != nil {
+		return nil, err
+	}
+
+	var list struct {
+		Projects []Project `json:"projects"`
+	}
+	if err := json.Unmarshal([]byte(s), &list); err != nil {
+		return nil, fmt.Errorf("unable to unmarshall the project list output: %w", err)
+	}
+	for i := range list.Projects {
+		if list.Projects[i].Title == title {
+			return &list.Projects[i], nil
+		}
+	}
+
+	s, err = execInstance.ExecuteAndCapture(output, currentDir, "gh", "project", "create", "--owner", owner, "--title", title, "--format", "json")
+	if err != nil {
+		return nil, err
+	}
+	var created Project
+	if err := json.Unmarshal([]byte(s), &created); err != nil {
+		return nil, fmt.Errorf("unable to unmarshall the project create output: %w", err)
+	}
+	return &created, nil
+}
+
+func (r *RealGitHub) AddPRToProject(output io.Writer, owner string, projectNumber int, prURL string) error {
+	currentDir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	return execInstance.Execute(output, currentDir, "gh", "project", "item-add", fmt.Sprint(projectNumber), "--owner", owner, "--url", prURL)
+}
 
 func (r *RealGitHub) CreatePullRequest(output io.Writer, workingDir string, pr PullRequest) (didCreate bool, err error) {
 	gh_args := []string{

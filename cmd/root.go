@@ -23,6 +23,7 @@ import (
 
 	cloneCmd "github.com/skyscanner/turbolift/cmd/clone"
 	commitCmd "github.com/skyscanner/turbolift/cmd/commit"
+	createProjectCmd "github.com/skyscanner/turbolift/cmd/create_project"
 	createPrsCmd "github.com/skyscanner/turbolift/cmd/create_prs"
 	"github.com/skyscanner/turbolift/cmd/flags"
 	foreachCmd "github.com/skyscanner/turbolift/cmd/foreach"
@@ -51,6 +52,7 @@ func init() {
 	rootCmd.AddCommand(cloneCmd.NewCloneCmd())
 	rootCmd.AddCommand(commitCmd.NewCommitCmd())
 	rootCmd.AddCommand(createPrsCmd.NewCreatePRsCmd())
+	rootCmd.AddCommand(createProjectCmd.NewCreateProjectCmd())
 	rootCmd.AddCommand(initCmd.NewInitCmd())
 	rootCmd.AddCommand(foreachCmd.NewForeachCmd())
 	rootCmd.AddCommand(updatePrsCmd.NewUpdatePRsCmd())

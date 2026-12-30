@@ -18,6 +18,7 @@ package github
 import (
 	"errors"
 	"io"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -33,6 +34,8 @@ const (
 	GetDefaultBranchName
 	UpdatePRDescription
 	IsPushable
+	EnsureProject
+	AddPRToProject
 )
 
 type FakeGitHub struct {
@@ -94,6 +97,23 @@ func (f *FakeGitHub) UpdatePRDescription(_ io.Writer, workingDir string, title s
 	args := []string{"update_pr_description", workingDir, title, body}
 	f.calls = append(f.calls, args)
 	_, err := f.handler(UpdatePRDescription, args)
+	return err
+}
+
+func (f *FakeGitHub) EnsureProject(_ io.Writer, owner string, title string) (*Project, error) {
+	args := []string{"ensure_project", owner, title}
+	f.calls = append(f.calls, args)
+	_, err := f.handler(EnsureProject, args)
+	if err != nil {
+		return nil, err
+	}
+	return &Project{Number: 1, Title: title, URL: "https://github.com/orgs/" + owner + "/projects/1"}, nil
+}
+
+func (f *FakeGitHub) AddPRToProject(_ io.Writer, owner string, projectNumber int, prURL string) error {
+	args := []string{"add_pr_to_project", owner, strconv.Itoa(projectNumber), prURL}
+	f.calls = append(f.calls, args)
+	_, err := f.handler(AddPRToProject, args)
 	return err
 }
 
