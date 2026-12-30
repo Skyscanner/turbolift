@@ -17,6 +17,7 @@ package create_project
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -68,6 +69,20 @@ func TestItSkipsReposWithoutPr(t *testing.T) {
 	out, err := runCommand("--project-owner", "org")
 	assert.NoError(t, err)
 	assert.Contains(t, out, "0 OK, 1 skipped")
+}
+
+func TestItReportsNonMissingPrLookupErrorsAsFailures(t *testing.T) {
+	fakeGitHub := github.NewFakeGitHub(func(command github.Command, args []string) (bool, error) {
+		return true, nil
+	}, func(workingDir string) (interface{}, error) {
+		return nil, errors.New("authentication failed")
+	})
+	gh = fakeGitHub
+	testsupport.PrepareTempCampaign(true, "org/repo1")
+
+	out, err := runCommand("--project-owner", "org")
+	assert.NoError(t, err)
+	assert.Contains(t, out, "0 OK, 0 skipped, 1 errored")
 }
 
 func TestItStopsIfProjectCannotBeCreated(t *testing.T) {

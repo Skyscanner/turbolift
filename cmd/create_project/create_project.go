@@ -16,6 +16,7 @@
 package create_project
 
 import (
+	"errors"
 	"os"
 	"path"
 
@@ -94,8 +95,14 @@ func run(c *cobra.Command, _ []string) {
 
 		pr, err := gh.GetPR(addActivity.Writer(), repoDirPath, dir.Name)
 		if err != nil {
-			addActivity.EndWithWarningf("No PR found: %v", err)
-			skippedCount++
+			var noPR *github.NoPRFoundError
+			if errors.As(err, &noPR) {
+				addActivity.EndWithWarningf("No PR found: %v", err)
+				skippedCount++
+			} else {
+				addActivity.EndWithFailure(err)
+				errorCount++
+			}
 			continue
 		}
 
